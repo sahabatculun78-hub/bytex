@@ -55,7 +55,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          for d in sweep2-variants/v*/; do
+          for d in sweep2-variants/w*/; do
             v=$(basename "$d")
             echo "=== $v ==="
             dotnet run --project src/Bytex.Cli --no-build -- documents validate \
@@ -81,7 +81,7 @@ jobs:
             fi
           done
           echo "--- status ringkas ---"
-          for d in sweep2-variants/v*/; do echo "$(basename $d): $(cat $d/status.txt 2>/dev/null || echo missing)"; done
+          for d in sweep2-variants/w*/; do echo "$(basename $d): $(cat $d/status.txt 2>/dev/null || echo missing)"; done
       - name: Ringkasan CSV + pilihan robust (aturan pra-registrasi)
         shell: bash
         run: |
@@ -96,7 +96,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p sweep2-evidence/variants
-          for d in sweep2-variants/v*/; do
+          for d in sweep2-variants/w*/; do
             v=$(basename "$d")
             mkdir -p "sweep2-evidence/variants/$v"
             cp "$d"/strategy.json "$d"/backtest.json "$d"/status.txt \
