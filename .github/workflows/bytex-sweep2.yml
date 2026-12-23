@@ -50,7 +50,7 @@ jobs:
             --base-dir examples/community/sahabatculun78-hub-psar-supertrend-cmo-session \
             --out sweep2-variants
           cp sweep2-variants/manifest.json sweep2-evidence/manifest.json
-          cp sweep2/PREREGISTRATION.md sweep2-evidence/PREREGISTRATION.md
+          cp sweep2/PREREGISTRATION2.md sweep2-evidence/PREREGISTRATION2.md
       - name: Validate + backtest semua varian (gagal dicatat, tidak berhenti)
         shell: bash
         run: |
