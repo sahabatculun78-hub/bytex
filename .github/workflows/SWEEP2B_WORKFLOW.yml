@@ -1,0 +1,114 @@
+# Taruh di fork sahabatculun78-hub/bytex sebagai .github/workflows/bytex-sweep2b.yml
+# (juga commit ke main fork agar workflow_dispatch terdaftar, lalu run
+# memilih branch evidence). Satu run: 20 konfigurasi exit-lebar x 3
+# katalog bersarang (10k/20k/40k) = 60 backtest. Runner terisolasi,
+# TANPA secret selain GITHUB_TOKEN default read-only.
+# Prasyarat branch sama:
+#   examples/community/sahabatculun78-hub-psar-supertrend-cmo-session/{strategy.json,backtest.json}
+#   sweep2b/{gen_variants.py,summarize.py,PREREGISTRATION2B.md}
+name: bytex-sweep2b
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  sweep2b:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Environment + build sekali
+        shell: bash
+        run: |
+          mkdir -p sweep2b-evidence
+          uname -a | tee sweep2b-evidence/os.txt
+          dotnet --version | tee sweep2b-evidence/dotnet-version.txt
+          git rev-parse HEAD | tee sweep2b-evidence/engine-commit.txt
+          dotnet build 2>&1 | tee sweep2b-evidence/build.log
+      - name: Sample catalogs 10k/20k/40k (bersarang, seed sama)
+        shell: bash
+        run: |
+          for n in 10000 20000 40000; do
+            dotnet run --project examples/Bytex.Examples --no-build -- \
+              write-sample-catalog "./catalog-$n" "$n" \
+              2>&1 | tee "sweep2b-evidence/write-catalog-$n.log"
+            find "catalog-$n" -type f -exec sha256sum {} + \
+              > "sweep2b-evidence/catalog-$n-sha256.txt" || true
+          done
+      - name: Generate varian terpra-registrasi
+        shell: bash
+        run: |
+          python3 sweep2b/gen_variants.py \
+            --base-dir examples/community/sahabatculun78-hub-psar-supertrend-cmo-session \
+            --out sweep2b-variants
+          cp sweep2b-variants/manifest.json sweep2b-evidence/manifest.json
+          cp sweep2b/PREREGISTRATION2B.md sweep2b-evidence/PREREGISTRATION2B.md
+      - name: Validate per konfigurasi + backtest semua (gagal dicatat)
+        shell: bash
+        run: |
+          set +e
+          for d in sweep2b-variants/*__20000/; do
+            v=$(basename "$d")
+            dotnet run --project src/Bytex.Cli --no-build -- documents validate \
+              --document "$d/strategy.json" --catalog ./catalog-20000 \
+              > "$d/validate.log" 2>&1
+            echo "validate $v rc=$?"
+          done
+          for d in sweep2b-variants/*/; do
+            v=$(basename "$d")
+            cfg="${v%__*}"
+            if [ ! -f "sweep2b-variants/${cfg}__20000/validate.log" ] || \
+               ! grep -q '"valid": true' "sweep2b-variants/${cfg}__20000/validate.log"; then
+              echo "validate_failed" > "$d/status.txt"
+              continue
+            fi
+            dotnet run --project src/Bytex.Cli --no-build -- backtest \
+              --config "$d/backtest.json" --output "./reports/$v" \
+              > "$d/backtest.log" 2>&1
+            brc=$?
+            found=$(find "reports/$v" -name result.json 2>/dev/null | head -1)
+            if [ $brc -eq 0 ] && [ -n "$found" ]; then
+              cp "$found" "$d/result.json"
+              echo "ok" > "$d/status.txt"
+            else
+              echo "backtest_failed" > "$d/status.txt"
+              tail -5 "$d/backtest.log"
+            fi
+          done
+          for d in sweep2b-variants/*/; do
+            echo "$(basename $d): $(cat $d/status.txt 2>/dev/null || echo missing)"
+          done
+      - name: Ringkasan CSV + pilihan robust (aturan pra-registrasi)
+        shell: bash
+        run: |
+          python3 sweep2b/summarize.py \
+            --variants sweep2b-variants \
+            --csv sweep2b-evidence/sweep2b-summary.csv \
+            --note sweep2b-evidence/sweep2b-robust.md \
+            | tee sweep2b-evidence/summarize.log
+          cat sweep2b-evidence/sweep2b-summary.csv
+      - name: Kumpulkan bukti per varian
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p sweep2b-evidence/variants
+          for d in sweep2b-variants/*/; do
+            v=$(basename "$d")
+            mkdir -p "sweep2b-evidence/variants/$v"
+            cp "$d"/strategy.json "$d"/backtest.json "$d"/status.txt \
+               "sweep2b-evidence/variants/$v/" 2>/dev/null || true
+            cp "$d"/validate.log "$d"/backtest.log "$d"/result.json \
+               "sweep2b-evidence/variants/$v/" 2>/dev/null || true
+          done
+      - name: Upload sweep2b artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bytex-sweep2b
+          path: sweep2b-evidence/
