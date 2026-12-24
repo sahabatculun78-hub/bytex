@@ -64,7 +64,7 @@ jobs:
             v=$(basename "$d")
             cfg="${v%__*}"
             if [ ! -f "sweep2b-variants/${cfg}__20000/validate.log" ] || \
-               ! grep -q '"valid": true' "sweep2b-variants/${cfg}__20000/validate.log"; then
+               ! grep -qE '"valid": true|: valid \(' "sweep2b-variants/${cfg}__20000/validate.log"; then
               echo "validate_failed" > "$d/status.txt"
               continue
             fi
